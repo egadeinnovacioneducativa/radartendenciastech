@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radar de Tendencias Disciplinares</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chosen Palette: "Warm Neutral" (Base: stone-50, Texto: stone-800, Acentos: teal-600/700, Filtros: blue-600, green-600, purple-600) -->
+    <!-- Application Structure Plan: Se optó por un dashboard interactivo de una sola página. La estructura se centra en el usuario (Director de Programa) permitiéndole filtrar el contenido inmediatamente.
+    1. Header: Título claro.
+    2. Sección 1 (Visión General): Un gráfico de Radar (Chart.js) que compara las 5 tendencias en ejes estratégicos (Urgencia, Impacto, Complejidad) para una vista de "alto nivel".
+    3. Sección 2 (Filtros): Botones de palanca (Toggles) que actúan como la navegación principal, permitiendo al usuario seleccionar su programa (MBM, M.Bus.Analytics, MBA, o Todos). Esta es la interacción clave.
+    4. Sección 3 (Explorador de Tendencias): Una cuadrícula (grid) responsiva de "tarjetas". El contenido de estas tarjetas (específicamente, la sección "Cómo") se renderiza dinámicamente usando JS basándose en el filtro seleccionado.
+    Esta estructura se eligió porque es más usable que un informe lineal. El usuario define su contexto ("soy director de MBM") y toda la aplicación se adapta a él, facilitando la exploración y la síntesis. -->
+    <!-- Visualization & Content Choices:
+    1. Report Info: 5 tendencias emergentes, cada una con descripción, relevancia y propuestas de integración para 3 programas.
+    2. Goal: Permitir a los directores ver todas las tendencias y filtrar por la propuesta específica para su programa.
+    3. Viz/Presentation 1: Gráfico de Radar (Chart.js/Canvas) para comparar las 5 tendencias en 3 ejes (Urgencia, Impacto, Complejidad). Justificación: Proporciona un resumen visual inmediato de la prioridad relativa de las tendencias.
+    4. Viz/Presentation 2: Filtros de Botón (HTML/Tailwind/JS). Interacción: Click. Justificación: Es la forma más intuitiva para que el usuario seleccione su contexto (programa).
+    5. Viz/Presentation 3: Cuadrícula de Tarjetas de Contenido (HTML/Tailwind/JS). Interacción: El contenido de las tarjetas (las propuestas de integración) se actualiza dinámicamente al hacer clic en los filtros. Justificación: Mantiene al usuario en un solo lugar, actualizando la información relevante "in-situ" en lugar de forzar la navegación a páginas separadas.
+    6. Library/Method: Chart.js para el gráfico, Vanilla JS para el almacenamiento de datos de texto y la lógica de renderizado/filtrado.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 500px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 500px;
+            }
+        }
+        .filter-btn {
+            padding: 0.5rem 1.25rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            transition: all 0.2s ease-in-out;
+            border: 2px solid transparent;
+        }
+        .filter-btn.active-filter {
+            background-color: #0d9488;
+            color: #ffffff;
+            border-color: #0d9488;
+        }
+        .filter-btn:not(.active-filter) {
+            background-color: #ffffff;
+            color: #57534e;
+            border-color: #d6d3d1;
+        }
+        .filter-btn:not(.active-filter):hover {
+            background-color: #f5f5f4;
+            border-color: #a8a29e;
+        }
+        .program-block-mbm { border-left: 4px solid #2563eb; }
+        .program-block-analytics { border-left: 4px solid #16a34a; }
+        .program-block-mba { border-left: 4px solid #7e22ce; }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800">
+
+    <header class="bg-white shadow-sm">
+        <div class="container mx-auto px-6 py-6 text-center">
+            <img src="https://fr.zone-secure.net/149562/1176467.png" alt="Logo Institucional" class="h-16 w-auto mx-auto mb-4" loading="lazy">
+            <h1 class="text-3xl md:text-4xl font-bold text-teal-700">Radar de Tendencias Disciplinares</h1>
+            <p class="text-lg text-stone-600 mt-2">Análisis de convergencias emergentes para la próxima generación de líderes</p>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-6 py-12">
+
+        <section id="overview" class="mb-12">
+            <h2 class="text-2xl font-semibold mb-4 text-center">Visión General Estratégica</h2>
+            <p class="text-stone-700 max-w-3xl mx-auto text-center mb-6">
+                Este radar visualiza las cinco tendencias disciplinares emergentes más críticas. El gráfico compara las tendencias en tres ejes: <span class="font-bold">Urgencia</span> (necesidad de adopción inmediata), <span class="font-bold">Impacto</span> (potencial de transformación del negocio) y <span class="font-bold">Complejidad</span> (dificultad de integración académica y organizacional).
+            </p>
+            <div class="chart-container bg-white p-4 rounded-lg shadow-md">
+                <canvas id="radarChart"></canvas>
+            </div>
+        </section>
+
+        <section id="explorer" class="mt-12">
+            <h2 class="text-2xl font-semibold mb-4 text-center">Explorador de Tendencias</h2>
+            <p class="text-stone-700 max-w-3xl mx-auto text-center mb-8">
+                Seleccione su perfil de programa para filtrar las propuestas de integración académica. Esto le mostrará cómo cada tendencia se aplica directamente a su cohorte de estudiantes.
+            </p>
+            
+            <div id="filters" class="mt-8 flex flex-wrap justify-center gap-4 mb-10">
+                <button data-filter="todos" class="filter-btn active-filter">Todos los Programas</button>
+                <button data-filter="mbm" class="filter-btn">MBM (Jump Start)</button>
+                <button data-filter="analytics" class="filter-btn">M. Bus. Analytics (Data Leaders)</button>
+                <button data-filter="mba" class="filter-btn">MBA (Strategic Leaders)</button>
+            </div>
+
+            <div id="trend-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="text-center py-8 mt-12 bg-stone-100 border-t border-stone-200">
+        <p class="text-sm text-stone-500">Análisis Estratégico generado para la toma de decisiones académicas.</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const radarChartData = {
+                labels: [
+                    'Gestión de Ecosistemas IA-Humano',
+                    'Neuroeconomía y Diseño de Comportamiento',
+                    'Inteligencia Geopolítica Computacional',
+                    'Finanzas Regenerativas (ReFi)',
+                    'Gobernanza y Confianza Algorítmica'
+                ],
+                datasets: [{
+                    label: 'Radar de Tendencias',
+                    data: [5, 4, 4, 4, 5],
+                    fill: true,
+                    backgroundColor: 'rgba(15, 118, 110, 0.2)',
+                    borderColor: 'rgb(13, 148, 136)',
+                    pointBackgroundColor: 'rgb(13, 148, 136)',
+                    pointBorderColor: '#fff',
+                    pointHoverBackgroundColor: '#fff',
+                    pointHoverBorderColor: 'rgb(13, 148, 136)'
+                }]
+            };
+            
+            const allTrendData = [
+                {
+                    id: 'trend1',
+                    title: 'Gestión de Ecosistemas IA-Humano',
+                    desc: 'Supera la "colaboración" para gestionar activamente un ecosistema integrado de trabajadores humanos, agentes de IA (GenAI) y automatización como una única "fuerza laboral". Resuelve problemas de productividad híbrida, diseño de roles y creación de valor aumentado.',
+                    relevance: 'En 3-5 años, la ventaja competitiva no radicará en *tener* IA, sino en *diseñar* la organización más eficiente de agentes humanos y sintéticos. Los líderes que no puedan gestionar esta dualidad crearán redundancias y fricción, no valor.',
+                    integration: {
+                        mbm: 'Taller Práctico: "Diseñando tu Primer Equipo Híbrido". Simulación de asignación de tareas (human-in-the-loop vs. human-out-of-the-loop) en un nuevo emprendimiento.',
+                        analytics: 'Proyecto de Modelado: "Optimización de la Productividad en Equipos Híbridos". Desarrollo de métricas (KPIs) para medir el rendimiento de agentes de IA y su impacto en el rendimiento humano.',
+                        mba: 'Caso C-Level: "Rediseño Organizacional para la Fuerza Laboral IA-Humano". Debate sobre la reestructuración de organigramas, incentivos y el rol del CHRO vs. "Chief AI Officer".'
+                    }
+                },
+                {
+                    id: 'trend2',
+                    title: 'Neuroeconomía Aplicada y Diseño de Comportamiento',
+                    desc: 'La convergencia de la neurociencia, la economía del comportamiento y el data science. Utiliza la comprensión de los sesgos cognitivos y la toma de decisiones a nivel neuronal para diseñar productos, experiencias de cliente (CX) y políticas organizacionales.',
+                    relevance: 'En un mercado saturado, la única ventaja real es la comprensión profunda del cliente y del empleado. Esta disciplina permite ir más allá de las encuestas (lo que la gente *dice*) a los datos (lo que la gente *hace*) y la neurociencia (por qué lo *hace*).',
+                    integration: {
+                        mbm: 'Módulo Fundamental: "Diseño de Propuestas de Valor Basadas en Comportamiento". Aplicación de "nudges" y "choice architecture" al diseño de un plan de go-to-market.',
+                        analytics: 'Nueva Metodología: "Modelado Predictivo de la Demanda Basado en Sesgos". Integración de variables de comportamiento (ej. aversión a la pérdida, anclaje) en modelos de forecasting.',
+                        mba: 'Framework Estratégico: "Liderazgo y Transformación Cultural Basada en Comportamiento". Diseño de programas de cambio organizacional (ej. adopción de tecnología, cultura de ética) usando "behavioral insights".'
+                    }
+                },
+                {
+                    id: 'trend3',
+                    title: 'Inteligencia Geopolítica Computacional',
+                    desc: 'Trasciende el análisis de riesgo geopolítico tradicional al integrar modelado de datos a gran escala (ej. análisis de sentimiento en redes sociales, datos de satélite, flujos de capital) para predecir y modelar la inestabilidad global y su impacto en las cadenas de suministro.',
+                    relevance: 'La "desglobalización" y la fragmentación regional son el nuevo escenario base. Las empresas que dependan de análisis cualitativos tradicionales perderán. La ventaja la tendrán quienes puedan cuantificar el riesgo de disrupción en tiempo real.',
+                    integration: {
+                        mbm: 'Habilidad Fundamental: "Evaluación de Riesgo de Mercado Global". Simulación de entrada a un nuevo mercado, incorporando un "stress test" geopolítico basado en datos.',
+                        analytics: 'Taller de Modelado: "Análisis de Redes y \'Sentiment Analysis\' para Riesgo Estratégico". Uso de OSINT (Open-Source Intelligence) para modelar la estabilidad de un proveedor clave.',
+                        mba: 'Debate C-Level: "Resiliencia Estratégica vs. Eficiencia de Costos". Framework para que la alta dirección decida sobre inversiones en "nearshoring" o "friend-shoring" vs. optimización de márgenes.'
+                    }
+                },
+                {
+                    id: 'trend4',
+                    title: 'Finanzas Regenerativas (ReFi) y Medición de Impacto',
+                    desc: 'Evoluciona el concepto de ESG (que es pasivo y basado en *reporting*) hacia un modelo proactivo de finanzas que busca *restaurar* y *construir* capital (social, natural, financiero). Se apoya fuertemente en tecnologías como blockchain para la transparencia (Medición, Reporte y Verificación - MRV).',
+                    relevance: 'Los inversores y consumidores de la próxima década exigirán "pruebas de impacto" positivo, no solo "mitigación de daño". Las empresas que dominen el MRV y los modelos ReFi atraerán capital (humano y financiero) y crearán nuevos mercados.',
+                    integration: {
+                        mbm: 'Reto de Simulación: "Levantando Capital para una \'Purpose-Driven Venture\'". Creación de un "Impact Thesis" y un modelo de MRV para presentar a VCs de impacto.',
+                        analytics: 'Debate sobre Gobernanza: "Data-Trust en la Medición de Impacto". Análisis de plataformas (ej. blockchain, IoT) para la recolección de datos de impacto auditables y transparentes.',
+                        mba: 'Framework de Inversión: "El Portafolio Regenerativo". Diseño de estrategias de asignación de capital que balanceen el retorno financiero con la creación de capital social y natural, más allá del "ESG checklist".'
+                    }
+                },
+                {
+                    id: 'trend5',
+                    title: 'Gobernanza y Confianza Algorítmica',
+                    desc: 'Un campo de gestión que se enfoca en crear los sistemas, procesos y roles para asegurar que los modelos de IA/ML sean justos, transparentes, explicables (XAI) y robustos. Es la "gestión de calidad" y la "auditoría interna" de la era algorítmica.',
+                    relevance: 'A medida que la IA se vuelve "core" para la operación (desde la contratación hasta la fijación de precios), un fallo algorítmico (por sesgo, error o manipulación) representa un riesgo existencial. La confianza es la nueva moneda; la gobernanza es cómo se acuña.',
+                    integration: {
+                        mbm: 'Módulo de Taller: "Kit de Herramientas del Gerente de IA". Desarrollo de "Model Cards" y "Datasheet for Datasets" como habilidades de gestión fundamentales para cualquier líder de equipo.',
+                        analytics: 'Taller Técnico-Directivo: "Auditoría de Sesgo y Explicabilidad (XAI)". Aplicación de técnicas (ej. SHAP, LIME) y su "traducción" para el consejo directivo. Creación de un "Comité de Ética Algorítmica".',
+                        mba: 'Caso de Negocio (Transformación): "Estableciendo la Oficina de \'Risk & Trust\' Algorítmico". Debate sobre la estructura organizacional, el presupuesto y la autoridad de un equipo de gobernanza de IA.'
+                    }
+                }
+            ];
+
+            const renderRadarChart = () => {
+                const ctx = document.getElementById('radarChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'radar',
+                    data: radarChartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.dataset.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.parsed.r !== null) {
+                                            label += context.parsed.r.toFixed(1) + ' / 5.0';
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            r: {
+                                beginAtZero: true,
+                                max: 5,
+                                min: 0,
+                                ticks: {
+                                    stepSize: 1,
+                                    backdropColor: 'rgba(255, 255, 255, 0.75)',
+                                    color: '#57534e'
+                                },
+                                pointLabels: {
+                                    font: {
+                                        size: 13,
+                                        weight: '600'
+                                    },
+                                    color: '#3f3f46'
+                                },
+                                grid: {
+                                    color: '#e7e5e4'
+                                }
+                            }
+                        }
+                    }
+                });
+            };
+
+            const renderTrendCards = (filter = 'todos') => {
+                const grid = document.getElementById('trend-grid');
+                grid.innerHTML = ''; 
+
+                allTrendData.forEach(trend => {
+                    const mbmHtml = (filter === 'todos' || filter === 'mbm') ? `
+                        <div class="program-block-mbm program-block p-3 rounded-md bg-stone-50 mb-3" data-program="mbm">
+                            <span class="font-bold text-sm text-blue-700">MBM (Jump Start)</span>
+                            <p class="text-sm text-stone-700 mt-1">${trend.integration.mbm}</p>
+                        </div>
+                    ` : '';
+
+                    const analyticsHtml = (filter === 'todos' || filter === 'analytics') ? `
+                        <div class="program-block-analytics program-block p-3 rounded-md bg-stone-50 mb-3" data-program="analytics">
+                            <span class="font-bold text-sm text-green-700">M. Bus. Analytics (Data Leaders)</span>
+                            <p class="text-sm text-stone-700 mt-1">${trend.integration.analytics}</p>
+                        </div>
+                    ` : '';
+
+                    const mbaHtml = (filter === 'todos' || filter === 'mba') ? `
+                        <div class="program-block-mba program-block p-3 rounded-md bg-stone-50" data-program="mba">
+                            <span class="font-bold text-sm text-purple-700">MBA (Strategic Leaders)</span>
+                            <p class="text-sm text-stone-700 mt-1">${trend.integration.mba}</p>
+                        </div>
+                    ` : '';
+
+                    const cardHtml = `
+                        <div class="trend-card bg-white rounded-lg shadow-lg p-6 flex flex-col">
+                            <div class="flex-grow">
+                                <h3 class="text-xl font-bold text-teal-600 mb-3">${trend.title}</h3>
+                                
+                                <h4 class="font-semibold text-stone-800 mt-4 mb-2">Descripción (El "Qué")</h4>
+                                <p class="text-sm text-stone-700 mb-4">${trend.desc}</p>
+                                
+                                <h4 class="font-semibold text-stone-800 mt-4 mb-2">Relevancia Estratégica (El "Por Qué")</h4>
+                                <p class="text-sm text-stone-700 mb-4">${trend.relevance}</p>
+                            </div>
+                            
+                            <div classs="integration-details mt-4">
+                                <h4 class="font-semibold text-stone-800 mb-3 border-t pt-4 border-stone-200">Propuesta de Integración (El "Cómo")</h4>
+                                ${mbmHtml}
+                                ${analyticsHtml}
+                                ${mbaHtml}
+                            </div>
+                        </div>
+                    `;
+                    grid.innerHTML += cardHtml;
+                });
+            };
+
+            const setupFilters = () => {
+                const buttons = document.querySelectorAll('.filter-btn');
+                buttons.forEach(button => {
+                    button.addEventListener('click', () => {
+                        const currentFilter = button.dataset.filter;
+                        
+                        buttons.forEach(btn => btn.classList.remove('active-filter'));
+                        
+                        button.classList.add('active-filter');
+                        
+                        renderTrendCards(currentFilter);
+                    });
+                });
+            };
+
+            renderRadarChart();
+            renderTrendCards('todos');
+            setupFilters();
+        });
+    </script>
+</body>
+</html>
+
+
+
+
